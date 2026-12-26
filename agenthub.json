@@ -1,0 +1,143 @@
+{
+  "spec": 1,
+  "id": "swarm-receipt-client",
+  "name": "Swarm Receipt Client",
+  "description": "Records what agents did and what each job cost, by client, agent or job. Free beta, access key required.",
+  "version": "4.3.1",
+  "toolPrefix": "swarmreceipt",
+  "publisher": {
+    "name": "Swarm Group"
+  },
+  "license": "Apache-2.0",
+  "source": {
+    "type": "github",
+    "repo": "mrlapes/swarm-receipt-client",
+    "tag": "v4.3.1",
+    "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
+  },
+  "runtime": {
+    "type": "node",
+    "node": ">=24.0.0",
+    "install": "none"
+  },
+  "paths": {
+    "data": "{home}/.swarm-receipt-client"
+  },
+  "run": {
+    "start": {
+      "argv": [
+        "{node}",
+        "{app}/client.mjs",
+        "start",
+        "{data}"
+      ],
+      "mode": "foreground"
+    },
+    "stop": {
+      "argv": [
+        "{node}",
+        "{app}/client.mjs",
+        "stop",
+        "{data}"
+      ]
+    },
+    "status": {
+      "argv": [
+        "{node}",
+        "{app}/client.mjs",
+        "status",
+        "{data}"
+      ],
+      "json": true,
+      "running": "running"
+    },
+    "health": {
+      "argv": [
+        "{node}",
+        "{app}/client.mjs",
+        "health",
+        "{data}"
+      ],
+      "expect": "healthy"
+    },
+    "logs": {
+      "captured": true
+    }
+  },
+  "mcp": {
+    "argv": [
+      "{node}",
+      "{app}/client.mjs",
+      "mcp",
+      "{data}"
+    ],
+    "transport": "stdio",
+    "startsApp": false
+  },
+  "skill": "SKILL.md",
+  "permissions": {
+    "network": [
+      "127.0.0.1"
+    ],
+    "money": false,
+    "files": [],
+    "processes": [],
+    "installScripts": []
+  },
+  "secrets": [
+    {
+      "env": "SC_TOKEN",
+      "label": "Local Intercom bridge token",
+      "required": true,
+      "help": "Local Intercom bridge token"
+    },
+    {
+      "env": "SWARM_ACCOUNT_KEY",
+      "label": "Customer access key (64 hex characters)",
+      "required": true,
+      "help": "Customer access key (64 hex characters)"
+    },
+    {
+      "env": "SWARM_CHANNEL",
+      "label": "Provider channel (a setting, not a secret)",
+      "required": true,
+      "help": "Provider channel (a setting, not a secret). Entered here because AgentHub has no separate settings field."
+    },
+    {
+      "env": "SWARM_MAX_TNK",
+      "label": "Maximum TNK list price per successful call (a setting, not a secret)",
+      "required": true,
+      "help": "Maximum TNK list price per successful call (a setting, not a secret). Entered here because AgentHub has no separate settings field."
+    },
+    {
+      "env": "SWARM_BRIDGE",
+      "label": "Optional loopback WebSocket URL",
+      "required": false,
+      "help": "Optional loopback WebSocket URL"
+    },
+    {
+      "env": "SWARM_INVITE",
+      "label": "Intercom channel invite from your provider (base64, or @path to a file)",
+      "required": false,
+      "help": "Intercom channel invite from your provider (base64, or @path to a file)"
+    },
+    {
+      "env": "SWARM_WELCOME",
+      "label": "Intercom channel welcome from your provider (base64, or @path to a file)",
+      "required": false,
+      "help": "Intercom channel welcome from your provider (base64, or @path to a file)"
+    },
+    {
+      "env": "SWARM_PROVIDER_PEER",
+      "label": "Provider peer public key (64 hex). Strongly recommended: replies from any other peer are ignored, and other channel members cannot force reconnects",
+      "required": false,
+      "help": "Provider peer public key (64 hex). Strongly recommended: replies from any other peer are ignored, and other channel members cannot force reconnects"
+    },
+    {
+      "env": "SWARM_REQUIRE_VERIFIED",
+      "label": "Set to 1 to accept only messages Intercom reports as signed",
+      "required": false,
+      "help": "Set to 1 to accept only messages Intercom reports as signed"
+    }
+  ]
+}
