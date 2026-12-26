@@ -6,24 +6,89 @@ Records what agents did and what each job cost, by client, agent or job.
 
 Your free account is created automatically the first time you start a Swarm app. Places are limited, so sign-up may be closed at times.
 
-## Set up
+## Set up with one prompt
 
-You need Node 24 or newer, and [Intercom](https://github.com/Trac-Systems/intercom) running on the same computer.
+You need [AgentHub](https://github.com/Trac-Systems/agent-hub#install-with-one-prompt) connected to your agent first. Then paste this into an agent that can run commands on your computer, such as Claude Code or Codex:
 
-1. Choose a long random token. It protects Intercom's local connection, and stays on your computer.
-2. Start Intercom from its folder with these options (replace `YOUR_TOKEN`):
+```text
+Set up the Swarm Receipt Client from https://github.com/mrlapes/swarm-receipt-client on this computer. Read its README.md first
+and follow "Set up by hand". Use what is already installed. Ask me before you install anything new.
+Create the token without showing it to me or printing it. Start Intercom in its own terminal window
+that stays open, and wait for the line "Peer pubkey (hex):". Then use AgentHub to install
+github:mrlapes/swarm-receipt-client, give it the token, and start it. At the end, tell me how to start Intercom
+again after a restart, and that I may need a new chat to see the tools.
+```
 
-   ```
-   npm start -- --peer-store-name swarm-user --sc-bridge 1 --sc-bridge-token YOUR_TOKEN --sidechannel-welcome-required 0
-   ```
+## Set up by hand
 
-   The last option is needed because Swarm uses an open channel. It applies to every channel this Intercom peer joins, so use a separate peer for Swarm.
-3. In AgentHub, install the app from `github:mrlapes/swarm-receipt-client` and enter the same token as `SC_TOKEN`. Leave the other settings empty.
-4. Start the app. It signs you up, then your agent can use its tools.
+You need:
 
-Other Swarm apps on the same computer share the same account. Your account key is saved in the `.swarm-account` folder in your home folder. **Back that folder up:** without it you lose access to your account.
+- **AgentHub**, connected to your agent.
+- **Node 24 or newer** for the Swarm apps. AgentHub finds it by itself if it is installed.
+- **Node 22** for Intercom, whose own guide says to avoid Node 24. A version manager such as nvm lets you keep both.
+- **[Intercom](https://github.com/Trac-Systems/intercom)** and the Pear runtime, installed as its guide describes. The commands below expect Intercom in the `intercom` folder in your home folder.
+
+**1. Create a token.** It protects Intercom's connection on your computer. You only do this once.
+
+macOS and Linux:
+
+```bash
+(umask 077; node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))" > ~/.swarm-token)
+```
+
+Windows PowerShell:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))" | Set-Content "$HOME\.swarm-token"
+```
+
+**2. Start Intercom** with Node 22, and leave the window open. Swarm only works while Intercom is running. Wait for the line starting `Peer pubkey (hex):`; the first start can take a few minutes.
+
+macOS and Linux:
+
+```bash
+cd ~/intercom
+node scripts/pear-runner.mjs --peer-store-name swarm-user --sc-bridge 1 --sc-bridge-token "$(cat ~/.swarm-token)" --sidechannel-welcome-required 0
+```
+
+Windows PowerShell:
+
+```powershell
+cd "$HOME\intercom"
+node scripts/pear-runner.mjs --peer-store-name swarm-user --sc-bridge 1 --sc-bridge-token "$(Get-Content "$HOME\.swarm-token")" --sidechannel-welcome-required 0
+```
+
+The last option is needed because Swarm uses an open channel. It applies to every channel this Intercom peer joins, so use a separate peer for Swarm.
+
+**3. Give AgentHub the token**, in a second window.
+
+macOS and Linux:
+
+```bash
+agent-hub secret set swarm-receipt-client SC_TOKEN < ~/.swarm-token
+```
+
+Windows PowerShell:
+
+```powershell
+Get-Content "$HOME\.swarm-token" | agent-hub.cmd secret set swarm-receipt-client SC_TOKEN
+```
+
+**4. Install and start it.** Tell your agent: `Use AgentHub to install github:mrlapes/swarm-receipt-client and start it`. Leave the other settings empty. The app signs you up when it starts.
+
+**5. Use it.** If your agent cannot see the tools, open a new chat. Then ask: `Show my free Swarm calls with swarmreceipt_bundle_rates`.
+
+For another Swarm app, repeat steps 3 and 4 with its name. All Swarm apps on the same computer share one account.
+
+Your account key is saved in the `.swarm-account` folder in your home folder. **Back that folder up:** without it you lose access to your account.
 
 Without AgentHub, set `SC_TOKEN`, run `node client.mjs start`, then connect an MCP client to `node client.mjs mcp`. `node client.mjs health` checks it and `node client.mjs stop` stops it.
+
+### If it does not work
+
+- **Cannot connect, or stopped working:** check that the Intercom window is still open, then start the app again. After restarting your computer, start Intercom first.
+- **The service did not answer the sign-up request:** check that you used every option in step 2, and that your computer's clock is right.
+- **Sign-up is closed or full:** try again another day, or email swarmgroup@protonmail.com.
 
 `swarmreceipt_bundle_rates` shows how many free calls you have left, without using one.
 

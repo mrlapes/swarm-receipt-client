@@ -3,7 +3,7 @@
   "id": "swarm-receipt-client",
   "name": "Swarm Receipt Client",
   "description": "Records what agents did and what each job cost, by client, agent or job. Free beta.",
-  "version": "4.4.0",
+  "version": "4.4.1",
   "toolPrefix": "swarmreceipt",
   "publisher": {
     "name": "Swarm Group"
@@ -12,7 +12,7 @@
   "source": {
     "type": "github",
     "repo": "mrlapes/swarm-receipt-client",
-    "tag": "v4.4.0",
+    "tag": "v4.4.1",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {

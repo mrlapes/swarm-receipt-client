@@ -183,7 +183,7 @@ if(mode==='start'){
    }
    if(method==='tools/list'){
     const {tools}=await check()
-    return reply({result:{tools:[...tools.map(t=>withRequestArg({...t,description:'Metered up to '+maxPrice+' TNK per successful call. '+t.description})),{name:'bundle_rates',description:'Free account usage and effective TNK rates',inputSchema:{type:'object',properties:{},additionalProperties:false}}]}})
+    return reply({result:{tools:[...tools.map(t=>withRequestArg({...t,description:(maxPrice==='0'?'Uses one free call. ':'Metered up to '+maxPrice+' TNK per successful call. ')+t.description})),{name:'bundle_rates',description:'Free account usage and effective TNK rates',inputSchema:{type:'object',properties:{},additionalProperties:false}}]}})
    }
    if(method!=='tools/call')throw Error('Unsupported operation')
    if(params.name==='bundle_rates')return reply({result:{content:[{type:'text',text:JSON.stringify(await ask('usage',{}))}]}})
