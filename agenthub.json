@@ -2,8 +2,8 @@
   "spec": 1,
   "id": "swarm-receipt-client",
   "name": "Swarm Receipt Client",
-  "description": "Records what agents did and what each job cost, by client, agent or job. Free beta, access key required.",
-  "version": "4.3.1",
+  "description": "Records what agents did and what each job cost, by client, agent or job. Free beta.",
+  "version": "4.4.0",
   "toolPrefix": "swarmreceipt",
   "publisher": {
     "name": "Swarm Group"
@@ -12,7 +12,7 @@
   "source": {
     "type": "github",
     "repo": "mrlapes/swarm-receipt-client",
-    "tag": "v4.3.1",
+    "tag": "v4.4.0",
     "sha256": "TO_BE_FILLED_BY_REGISTRY_BUILD"
   },
   "runtime": {
@@ -80,7 +80,9 @@
       "127.0.0.1"
     ],
     "money": false,
-    "files": [],
+    "files": [
+      "~/.swarm-account"
+    ],
     "processes": [],
     "installScripts": []
   },
@@ -93,21 +95,21 @@
     },
     {
       "env": "SWARM_ACCOUNT_KEY",
-      "label": "Customer access key (64 hex characters)",
-      "required": true,
-      "help": "Customer access key (64 hex characters)"
+      "label": "Leave empty: the app creates a free account by itself. Only for a key you were given (64 hex characters)",
+      "required": false,
+      "help": "Leave empty: the app creates a free account by itself. Only for a key you were given (64 hex characters)"
     },
     {
       "env": "SWARM_CHANNEL",
-      "label": "Provider channel (a setting, not a secret)",
-      "required": true,
-      "help": "Provider channel (a setting, not a secret). Entered here because AgentHub has no separate settings field."
+      "label": "Leave empty to use the public Swarm service (a setting, not a secret)",
+      "required": false,
+      "help": "Leave empty to use the public Swarm service (a setting, not a secret). Entered here because AgentHub has no separate settings field."
     },
     {
       "env": "SWARM_MAX_TNK",
-      "label": "Maximum TNK list price per successful call (a setting, not a secret)",
-      "required": true,
-      "help": "Maximum TNK list price per successful call (a setting, not a secret). Entered here because AgentHub has no separate settings field."
+      "label": "Leave empty during the free beta (0). Maximum TNK list price per successful call",
+      "required": false,
+      "help": "Leave empty during the free beta (0). Maximum TNK list price per successful call. Entered here because AgentHub has no separate settings field."
     },
     {
       "env": "SWARM_BRIDGE",
@@ -129,9 +131,9 @@
     },
     {
       "env": "SWARM_PROVIDER_PEER",
-      "label": "Provider peer public key (64 hex). Strongly recommended: replies from any other peer are ignored, and other channel members cannot force reconnects",
+      "label": "Leave empty to use the public Swarm service. Otherwise your provider's peer public key (64 hex)",
       "required": false,
-      "help": "Provider peer public key (64 hex). Strongly recommended: replies from any other peer are ignored, and other channel members cannot force reconnects"
+      "help": "Leave empty to use the public Swarm service. Otherwise your provider's peer public key (64 hex)"
     },
     {
       "env": "SWARM_REQUIRE_VERIFIED",

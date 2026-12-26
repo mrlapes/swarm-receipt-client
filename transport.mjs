@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,randomBytes,randomUUID,createHash,timingSafeEqual,generateKeyPairSync,createPublicKey,diffieHellman,hkdfSync} from 'node:crypto'
+import {createCipheriv,createDecipheriv,randomBytes,randomUUID,createHash,timingSafeEqual,generateKeyPairSync,createPublicKey,createPrivateKey,diffieHellman,hkdfSync} from 'node:crypto'
 import {readFileSync,writeFileSync,renameSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {gzipSync,gunzipSync} from 'node:zlib'
@@ -214,8 +214,27 @@ export function sessionKey(privateKey,peerPub,account,channel,sid){
 }
 export function packSession(k,sid,channel,obj){return 's1.'+sid+'.'+pack(k,channel+'|'+sid,obj)}
 export function unpackSession(k,sid,channel,body){return unpack(k,channel+'|'+sid,body)}
+// Sign-up messages: 'e1.<one-off public key>.<sealed>'. Only the holder of the provider's enrolment key can open them.
+const X25519_PKCS8=Buffer.from('302e020100300506032b656e04220420','hex')
+export const enrolPrivate=raw=>createPrivateKey({key:Buffer.concat([X25519_PKCS8,raw]),format:'der',type:'pkcs8'})
+export const enrolPublic=raw=>createPublicKey(enrolPrivate(raw)).export({format:'der',type:'spki'}).subarray(-32).toString('hex')
+function enrolKey(privateKey,peerRaw,oneOffRaw,channel){
+ if(peerRaw.length!==32)throw Error('Invalid sign-up key')
+ const shared=diffieHellman({privateKey,publicKey:createPublicKey({key:Buffer.concat([X25519_SPKI,peerRaw]),format:'der',type:'spki'})})
+ if(shared.every(b=>b===0))throw Error('Invalid sign-up key')
+ return Buffer.from(hkdfSync('sha256',shared,oneOffRaw,'swarm-enrol-v1|'+channel,32))
+}
+export function packEnrol(providerHex,channel,obj){
+ const e=ephemeral(),raw=Buffer.from(e.pub,'base64')
+ return 'e1.'+raw.toString('hex')+'.'+pack(enrolKey(e.privateKey,Buffer.from(providerHex,'hex'),raw,channel),channel+'|enrol',obj)
+}
+export function unpackEnrol(privateKey,channel,w){
+ const raw=Buffer.from(w.pub,'hex')
+ return unpack(enrolKey(privateKey,raw,raw,channel),channel+'|enrol',w.body)
+}
 export function readWire(str){
  if(typeof str!=='string')return {kind:'bad'}
+ if(str.startsWith('e1.')){const pub=str.slice(3,67);return /^[a-f0-9]{64}$/.test(pub)&&str[67]==='.'?{kind:'enrol',pub,body:str.slice(68)}:{kind:'bad'}}
  if(str.startsWith('s1x.')){const sid=str.slice(4);return SID.test(sid)?{kind:'rekey',sid}:{kind:'bad'}}
  if(str.startsWith('s1.')){const sid=str.slice(3,35);return SID.test(sid)&&str[35]==='.'?{kind:'session',sid,body:str.slice(36)}:{kind:'bad'}}
  return {kind:'account',body:str}

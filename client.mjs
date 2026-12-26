@@ -1,16 +1,31 @@
 import {randomUUID,randomBytes} from 'node:crypto'
-import {readFileSync,mkdirSync,writeFileSync,rmSync} from 'node:fs'
+import {readFileSync,mkdirSync,writeFileSync,rmSync,linkSync,renameSync} from 'node:fs'
 import {join} from 'node:path'
 import {homedir} from 'node:os'
 import {createInterface} from 'node:readline'
 import {createServer} from 'node:http'
-import {bridge,key,pack,unpack,StoredOutcomes,prepareCall,withRequestArg,sameSecret,overCap,ephemeral,sessionKey,packSession,unpackSession,readWire} from './transport.mjs'
+import {bridge,key,pack,unpack,StoredOutcomes,prepareCall,withRequestArg,sameSecret,overCap,ephemeral,sessionKey,packSession,unpackSession,readWire,packEnrol} from './transport.mjs'
 process.umask(0o077)
 const {id,version}=JSON.parse(readFileSync(new URL('./agenthub.json',import.meta.url)))
 const app=id.slice(6,-7)
 const [mode,dir=join(homedir(),'.'+id)]=process.argv.slice(2)
 const state=join(dir,'session.json')
 const print=x=>console.log(JSON.stringify(x))
+// The public address of the Swarm service. None of this is secret.
+const service=JSON.parse(readFileSync(new URL('./service.json',import.meta.url)))
+// One automatic account for all Swarm apps on this computer. The first app to start creates it; the others reuse it.
+const accountDir=join(homedir(),'.swarm-account'),accountFile=join(accountDir,'account.json')
+function ownAccount(){
+ mkdirSync(accountDir,{recursive:true,mode:0o700})
+ const tmp=accountFile+'.'+randomUUID()
+ writeFileSync(tmp,JSON.stringify({secret:randomBytes(32).toString('hex'),enrolled:false}),{mode:0o600})
+ // linkSync never replaces an existing file, so two apps starting together end up with the same account.
+ try{linkSync(tmp,accountFile)}catch(e){if(e.code!=='EEXIST')try{writeFileSync(accountFile,readFileSync(tmp),{mode:0o600,flag:'wx'})}catch(x){if(x.code!=='EEXIST')throw x}}
+ finally{rmSync(tmp,{force:true})}
+ const a=JSON.parse(readFileSync(accountFile,'utf8'))
+ if(!/^[a-f0-9]{64}$/.test(a.secret||''))throw Error('Damaged Swarm account file: '+accountFile)
+ return a
+}
 async function invoke(method,params={}){
  const {port,token}=JSON.parse(readFileSync(state))
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid session')
@@ -20,17 +35,21 @@ async function invoke(method,params={}){
  if(v.error)throw Error(v.error)
  return v.result
 }
+if(mode==='start')process.on('uncaughtException',e=>{console.error('Swarm could not start: '+e.message);process.exit(1)})
 if(mode==='start'){
  mkdirSync(dir,{recursive:true,mode:0o700})
  if(await invoke('status').then(r=>r.running).catch(()=>false))throw Error('Already running')
- const secret=key('SWARM_ACCOUNT_KEY'),channel=process.env.SWARM_CHANNEL,maxPrice=process.env.SWARM_MAX_TNK
+ const channel=process.env.SWARM_CHANNEL||service.channel,home=channel===service.channel,maxPrice=process.env.SWARM_MAX_TNK||'0'
+ if(!process.env.SWARM_ACCOUNT_KEY&&!home)throw Error('Set SWARM_ACCOUNT_KEY when using your own SWARM_CHANNEL')
+ const auto=process.env.SWARM_ACCOUNT_KEY?null:ownAccount()
+ const secret=auto?Buffer.from(auto.secret,'hex'):key('SWARM_ACCOUNT_KEY'),provider=process.env.SWARM_PROVIDER_PEER||(home?service.peer:undefined)
  if(!/^(0|[1-9][0-9]{0,12})(\.[0-9]{1,18})?$/.test(maxPrice||''))throw Error('Set SWARM_MAX_TNK to a decimal per-call cap')
  const pending=new Map(),outcomes=new StoredOutcomes(join(dir,'outcomes.json')),replyMs=Math.min(Math.max(Number(process.env.SWARM_REPLY_TIMEOUT_MS)||45000,1000),45000)
  // The account key only opens sessions; requests and replies use a session key held in memory (4.3.0).
  let session=null,retired=null,opening=null
- const hellos=new Map()
- if(!process.env.SWARM_PROVIDER_PEER)console.error('Warning: SWARM_PROVIDER_PEER is not set. Replies are accepted from any channel peer, and other channel members can force reconnects. Ask your provider for its peer public key.')
- const send=await bridge({channel,bridge:process.env.SWARM_BRIDGE,invite:process.env.SWARM_INVITE,welcome:process.env.SWARM_WELCOME,peer:process.env.SWARM_PROVIDER_PEER||undefined,requireVerified:process.env.SWARM_REQUIRE_VERIFIED==='1',
+ const hellos=new Map(),enrolments=new Map()
+ if(!provider)console.error('Warning: SWARM_PROVIDER_PEER is not set. Replies are accepted from any channel peer, and other channel members can force reconnects. Ask your provider for its peer public key.')
+ const send=await bridge({channel,bridge:process.env.SWARM_BRIDGE,invite:process.env.SWARM_INVITE,welcome:process.env.SWARM_WELCOME,peer:provider,requireVerified:process.env.SWARM_REQUIRE_VERIFIED==='1',
   onClose:()=>{for(const [rid,p] of pending)p.fail(Error('Bridge disconnected. Outcome unknown for request '+rid+'. Restart the client, then retry the identical call to get the recorded result.'))}},str=>{
   try{
    const w=readWire(str)
@@ -47,11 +66,32 @@ if(mode==='start'){
     r=unpackSession(s.k,w.sid,channel,w.body)
    }else if(w.kind==='account'){
     r=unpack(secret,channel,w.body)
+    if(r.kind==='enrolled'){enrolments.get(r.id)?.(r);return}
     if(r.kind==='welcome'){hellos.get(r.id)?.(r);return}
    }else return
    if(r.kind==='reply'&&Math.abs(Date.now()-r.time)<180000)pending.get(r.id)?.done(r)
   }catch{}
  })
+ // Signs up with the key made on this computer. Repeating it is safe: the same key always gives the same account.
+ async function signUp(){
+  for(let i=0;i<3;i++){
+   const eid=randomUUID()
+   let timer
+   try{
+    const answer=new Promise(resolve=>{enrolments.set(eid,resolve);timer=setTimeout(resolve,15000)})
+    await send(packEnrol(service.enrol,channel,{kind:'enrol',id:eid,time:Date.now(),secret:auto.secret,app}))
+    const r=await answer
+    if(r?.error)throw Error(r.error)
+    if(r?.account){
+     const tmp=accountFile+'.'+randomUUID()
+     writeFileSync(tmp,JSON.stringify({secret:auto.secret,enrolled:true,account:r.account}),{mode:0o600});renameSync(tmp,accountFile)
+     console.error('Swarm account '+r.account+' is ready.')
+     return
+    }
+   }finally{clearTimeout(timer);enrolments.delete(eid)}
+  }
+  throw Error('The Swarm service did not answer the sign-up request. Check that Intercom was started with --sidechannel-welcome-required 0 and that this computer\'s clock is right, then try again.')
+ }
  function openSession(){
   if(opening)return opening
   opening=(async()=>{
@@ -120,7 +160,12 @@ if(mode==='start'){
   last=Date.now()
   return r
  }
- await check()
+ if(auto&&!auto.enrolled)await signUp()
+ try{await check()}catch(e){
+  // An account the service no longer recognises (for example after a restore) is registered again, once.
+  if(!auto?.enrolled||!/did not answer/.test(e.message))throw e
+  await signUp();await check()
+ }
  const server=createServer(async(req,res)=>{
   if(req.method!=='POST'||req.url!=='/rpc'||!sameSecret(req.headers.authorization,'Bearer '+token)||req.headers.origin){res.writeHead(403);return res.end()}
   const reply=x=>res.end(JSON.stringify(x))
